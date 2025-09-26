@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Sentient Quiz</title>
+    <link
+      href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css"
+      rel="stylesheet"
+    />
+    <style>
+      /* Page basics */
+      :root {
+        --accent: #ff69b4;
+        --white: #ffffff;
+      }
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+          "Helvetica Neue", Arial;
+        background: var(--accent);
+        color: var(--white);
+      }
+
+      /* Fullscreen background video */
+      #bgVideo {
+        position: fixed;
+        inset: 0; /* top:0; right:0; bottom:0; left:0; */
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        z-index: -2; /* behind everything */
+      }
+
+      /* subtle overlay to improve contrast/readability */
+      .overlay {
+        position: fixed;
+        inset: 0;
+        background: linear-gradient(rgba(0, 0, 0, 0.25), rgba(0, 0, 0, 0.35));
+        z-index: -1;
+        pointer-events: none; /* allow clicks through */
+      }
+
+      /* content wrapper sits above video & overlay */
+      .content {
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+        box-sizing: border-box;
+        z-index: 1;
+        position: relative;
+      }
+
+      .screen {
+        width: 100%;
+        max-width: 740px;
+        background: rgba(255, 255, 255, 0.06);
+        border-radius: 12px;
+        padding: 22px;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+        backdrop-filter: blur(6px);
+      }
+
+      h1,
+      h2 {
+        margin: 0 0 8px 0;
+      }
+      p {
+        margin: 0 0 12px 0;
+      }
+
+      /* buttons */
+      .btn-custom {
+        background: var(--white);
+        color: var(--accent);
+        border: none;
+      }
+      .btn-custom:hover {
+        background: transparent;
+        color: var(--white);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+      }
+
+      /* quiz buttons (feedback) */
+      .btn-correct {
+        background: #28a745 !important;
+        color: white !important;
+      }
+      .btn-wrong {
+        background: #dc3545 !important;
+        color: white !important;
+      }
+
+      /* small layout tweaks */
+      #quiz h5 {
+        margin-bottom: 12px;
+      }
+      #result {
+        min-height: 42px;
+      }
+
+      /* hide video on very small devices to save data / avoid autoplay issues */
+      @media (max-width: 480px) {
+        #bgVideo {
+          display: none;
+        }
+        .overlay {
+          background: linear-gradient(rgba(0, 0, 0, 0.45), rgba(0, 0, 0, 0.55));
+        }
+        .screen {
+          padding: 16px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <!-- Fullscreen looping background video -->
+    <video id="bgVideo" autoplay muted loop playsinline>
+      <source src="sen.MP4" type="video/mp4" />
+      <!-- If your browser doesn't support mp4, add webm fallback here -->
+      Your browser does not support the video tag.
+    </video>
+
+    <!-- subtle overlay between video and content -->
+    <div class="overlay" aria-hidden="true"></div>
+
+    <!-- Main content area (intro + quiz are in one file) -->
+    <main class="content">
+      <!-- Intro screen -->
+      <section id="intro" class="screen text-center">
+        <h1>Welcome to the Sentient Quiz</h1>
+        <p class="lead">
+          A short quiz about Sentient's mission and ecosystem. Enter your name
+          to begin.
+        </p>
+
+        <div class="row justify-content-center mt-3">
+          <div class="col-11 col-sm-9 col-md-7">
+            <input
+              id="playerNameInput"
+              class="form-control text-center"
+              type="text"
+              placeholder="Your name"
+              aria-label="Your name"
+            />
+          </div>
+        </div>
+
+        <div class="mt-3">
+          <button id="startBtn" class="btn btn-custom px-4" type="button">
+            Start Quiz
+          </button>
+        </div>
+
+        <!-- <small class="d-block text-muted mt-3"
+          >Video will play in the background. If you are on a low-data
+          connection the video is hidden on very small screens.</small
+        > -->
+      </section>
+
+      <!-- Quiz screen (hidden until start) -->
+      <section id="quizScreen" class="screen d-none">
+        <div class="mb-2 text-center">
+          <h2 id="greeting">Sentient Quiz</h2>
+          <p id="progress" class="small text-white-50"></p>
+        </div>
+
+        <div id="quiz"></div>
+        <div id="result" class="mt-3"></div>
+
+        <div id="next-area" class="text-center mt-3">
+          <button id="nextBtn" class="btn btn-custom" type="button" disabled>
+            Next Question
+          </button>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      // --- QUESTIONS ---
+      const questions = [
+        {
+          question: "What is Sentient's main mission?",
+          options: [
+            "To build the largest social media platform",
+            "To create open, decentralized AGI owned by the community",
+            "To design gaming consoles for AI",
+            "To replace all existing cryptocurrencies",
+          ],
+          answer: "To create open, decentralized AGI owned by the community",
+        },
+        {
+          question: "What is \u201CThe GRID\u201D in Sentient's ecosystem?",
+          options: [
+            "A video game AI engine",
+            "A decentralized AGI network of agents, tools, and data",
+            "A blockchain wallet for crypto traders",
+            "A cloud storage system",
+          ],
+          answer: "A decentralized AGI network of agents, tools, and data",
+        },
+        {
+          question:
+            "What does \u201COML\u201D stand for in Sentient's model philosophy?",
+          options: [
+            "Open, Monetizable, Loyal",
+            "Optimal Machine Learning",
+            "One Model Layer",
+            "Original Model Language",
+          ],
+          answer: "Open, Monetizable, Loyal",
+        },
+        {
+          question: "How does Sentient's GRID handle complex queries?",
+          options: [
+            "It asks only one central AI model to solve everything",
+            "It breaks queries into parts, assigns them to agents, then merges results",
+            "It ignores the query if it's too complex",
+            "It sends all queries to external search engines",
+          ],
+          answer:
+            "It breaks queries into parts, assigns them to agents, then merges results",
+        },
+        {
+          question:
+            "Why does Sentient emphasize \u201Cmonetizable\u201D models?",
+          options: [
+            "To charge users high fees",
+            "To incentivize builders by rewarding them for their work",
+            "To sell hardware devices",
+            "To eliminate open-source contributions",
+          ],
+          answer: "To incentivize builders by rewarding them for their work",
+        },
+        {
+          question:
+            "What role does decentralization play in Sentient's vision?",
+          options: [
+            "To ensure AGI is controlled by a single company",
+            "To make AGI unavailable to the public",
+            "To ensure AGI is community-owned and not monopolized",
+            "To prevent developers from contributing",
+          ],
+          answer: "To ensure AGI is community-owned and not monopolized",
+        },
+        {
+          question:
+            "Which blockchain integration has Sentient mentioned in its roadmap?",
+          options: [
+            "Solana",
+            "Polygon AggLayer",
+            "Bitcoin Lightning Network",
+            "Ethereum Classic",
+          ],
+          answer: "Polygon AggLayer",
+        },
+        {
+          question:
+            "What is the main purpose of keeping Sentient's models \u201Cloyal\u201D?",
+          options: [
+            "To prevent them from being copied by competitors",
+            "To ensure they stay aligned with the values of their builders",
+            "To stop them from being upgraded",
+            "To make them compatible only with one blockchain",
+          ],
+          answer:
+            "To ensure they stay aligned with the values of their builders",
+        },
+        {
+          question: "What is the purpose of the Sentient Builder Program?",
+          options: [
+            "To recruit AI moderators for social media",
+            "To support developers building agents, tools, and models",
+            "To create online AI courses for free",
+            "To sell NFTs to the public",
+          ],
+          answer: "To support developers building agents, tools, and models",
+        },
+        {
+          question:
+            "How does Sentient aim to reward contributors in its ecosystem?",
+          options: [
+            "By giving them free hardware devices",
+            "By providing tokenized rewards and monetization opportunities",
+            "By offering free internet subscriptions",
+            "By allowing only volunteer-based work",
+          ],
+          answer:
+            "By providing tokenized rewards and monetization opportunities",
+        },
+      ];
+
+      // --- STATE ---
+      let currentQuestion = 0;
+      let score = 0;
+      let answered = false;
+      let playerName = "";
+
+      // --- ELEMENT REFERENCES ---
+      const intro = document.getElementById("intro");
+      const quizScreen = document.getElementById("quizScreen");
+      const quizEl = document.getElementById("quiz");
+      const resultEl = document.getElementById("result");
+      const nextBtn = document.getElementById("nextBtn");
+      const greeting = document.getElementById("greeting");
+      const progressEl = document.getElementById("progress");
+      const startBtn = document.getElementById("startBtn");
+      const playerNameInput = document.getElementById("playerNameInput");
+
+      // --- BOOT ---
+      window.addEventListener("DOMContentLoaded", () => {
+        playerNameInput.focus();
+
+        // allow Enter to start
+        playerNameInput.addEventListener("keyup", (e) => {
+          if (e.key === "Enter") startQuiz();
+        });
+
+        startBtn.addEventListener("click", startQuiz);
+        nextBtn.addEventListener("click", () => {
+          if (!nextBtn.disabled) nextQuestion();
+        });
+      });
+
+      // --- QUIZ FLOW ---
+      function startQuiz() {
+        const input = playerNameInput.value.trim();
+        if (!input) {
+          playerNameInput.focus();
+          alert("Please enter your name to start the quiz.");
+          return;
+        }
+        playerName = input;
+        greeting.textContent = `Sentient Quiz — Good luck, ${playerName}!`;
+        intro.classList.add("d-none");
+        quizScreen.classList.remove("d-none");
+        loadQuestion();
+      }
+
+      function loadQuestion() {
+        // end condition
+        if (currentQuestion >= questions.length) {
+          endGame();
+          return;
+        }
+
+        const q = questions[currentQuestion];
+        quizEl.innerHTML = "";
+
+        // progress
+        progressEl.textContent = `Question ${currentQuestion + 1} of ${
+          questions.length
+        }`;
+
+        const qTitle = document.createElement("h5");
+        qTitle.textContent = q.question;
+        quizEl.appendChild(qTitle);
+
+        // options container
+        const opts = document.createElement("div");
+        opts.className = "options";
+
+        q.options.forEach((optionText) => {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "btn btn-custom w-100 mt-2";
+          b.style.textAlign = "left";
+          b.textContent = optionText;
+          b.addEventListener("click", () => checkAnswer(optionText));
+          opts.appendChild(b);
+        });
+
+        quizEl.appendChild(opts);
+
+        // reset state
+        resultEl.innerHTML = "";
+        nextBtn.disabled = true;
+        answered = false;
+      }
+
+      function checkAnswer(selected) {
+        if (answered) return; // guard
+        answered = true;
+
+        const correct = questions[currentQuestion].answer;
+
+        // disable all option buttons and mark correct/wrong
+        const optionButtons = quizEl.querySelectorAll("button");
+        optionButtons.forEach((btn) => {
+          btn.disabled = true;
+          const text = btn.textContent.trim();
+          if (text === correct) btn.classList.add("btn-correct");
+          if (text === selected && text !== correct)
+            btn.classList.add("btn-wrong");
+        });
+
+        if (selected === correct) {
+          score++;
+          resultEl.innerHTML =
+            '<div class="alert alert-success">✅ Correct!</div>';
+        } else {
+          resultEl.innerHTML = `<div class="alert alert-danger">❌ Wrong! Correct answer: <strong>${correct}</strong></div>`;
+        }
+
+        nextBtn.disabled = false;
+      }
+
+      function nextQuestion() {
+        currentQuestion++;
+        loadQuestion();
+      }
+
+      function endGame() {
+        quizEl.innerHTML = `<div class="text-center"><h4>Game Over! 🎉</h4>
+          <p>Your score: ${score}/${questions.length}</p>
+          <p>👏 Thank you, <strong>${playerName}</strong>, for participating in the Sentient quiz!</p>
+          <div class="mt-3"><button class=\"btn btn-custom\" id=\"restartBtn\">Restart Quiz</button></div></div>`;
+
+        // hide next button
+        nextBtn.style.display = "none";
+        resultEl.innerHTML = "";
+
+        // wire restart
+        const restartBtn = document.getElementById("restartBtn");
+        restartBtn.addEventListener("click", () => {
+          restartGame();
+        });
+
+        // small appreciation
+        setTimeout(() => {
+          alert(`Well done, ${playerName}! 🎉 Thanks for taking the quiz.`);
+        }, 150);
+      }
+
+      function restartGame() {
+        currentQuestion = 0;
+        score = 0;
+        nextBtn.style.display = "inline-block";
+        nextBtn.disabled = true;
+        loadQuestion();
+      }
+    </script>
+  </body>
+</html>
